@@ -2,7 +2,7 @@
 
 A modern, feature-rich community platform built with React, Firebase, and Redux Toolkit. This platform enables users to discover, join, and actively participate in niche communities based on their interests.
 
-LIVE - https://classy-sunburst-d87f00.netlify.app/
+LIVE - https://classy-sunburst-d87f00.netlify.app/                                                                                                                                                                   
 PROJECT WALKTHROUGH VIDEO - https://www.youtube.com/watch?v=3kZRfj2Tn_Q
 
 ## 🌟 Features
