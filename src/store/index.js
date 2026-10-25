@@ -1,18 +1,10 @@
 import { configureStore } from '@reduxjs/toolkit';
-import authSlice from './authSlice';
-import communitySlice from './communitySlice';
-import feedSlice from './feedSlice';
+import authReducer from './authSlice';
+import communityReducer from './communitySlice';
 
 export const store = configureStore({
   reducer: {
-    auth: authSlice,
-    community: communitySlice,
-    feed: feedSlice,
+    auth: authReducer,
+    community: communityReducer,
   },
-  middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware({
-      serializableCheck: {
-        ignoredActions: ['persist/PERSIST'],
-      },
-    }),
 });

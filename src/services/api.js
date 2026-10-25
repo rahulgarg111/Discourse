@@ -1,183 +1,140 @@
-import { 
-  collection, 
-  doc, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  getDoc, 
-  getDocs, 
-  query, 
-  where, 
-  orderBy, 
-  limit,
-  onSnapshot
+import {
+  collection,
+  doc,
+  addDoc,
+  setDoc,
+  updateDoc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+  onSnapshot,
+  serverTimestamp,
+  increment,
+  arrayUnion,
+  arrayRemove,
+  deleteField,
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from './firebase';
+import { toMillis } from '../utils/helpers';
 
-// User operations
-export const createUser = async (userData) => {
-  try {
-    const docRef = await addDoc(collection(db, 'users'), userData);
-    return docRef.id;
-  } catch (error) {
-    throw error;
-  }
+const withId = (snap) => ({ id: snap.id, ...snap.data() });
+
+/* ----------------------------- Users ----------------------------- */
+
+/** Profiles are stored under the auth uid so they can be looked up again. */
+export const createUser = async (uid, userData) => {
+  await setDoc(doc(db, 'users', uid), { ...userData, createdAt: serverTimestamp() }, { merge: true });
 };
 
-export const getUser = async (userId) => {
-  try {
-    const docRef = doc(db, 'users', userId);
-    const docSnap = await getDoc(docRef);
-    return docSnap.exists() ? { id: docSnap.id, ...docSnap.data() } : null;
-  } catch (error) {
-    throw error;
-  }
+export const getUser = async (uid) => {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? withId(snap) : null;
 };
 
-export const updateUser = async (userId, userData) => {
-  try {
-    const docRef = doc(db, 'users', userId);
-    await updateDoc(docRef, userData);
-  } catch (error) {
-    throw error;
-  }
-};
+export const updateUser = (uid, data) => setDoc(doc(db, 'users', uid), data, { merge: true });
 
-// Community operations
-export const createCommunity = async (communityData) => {
-  try {
-    const docRef = await addDoc(collection(db, 'communities'), communityData);
-    return docRef.id;
-  } catch (error) {
-    throw error;
-  }
-};
+/* -------------------------- Communities -------------------------- */
 
-export const getCommunities = async (filters = {}) => {
-  try {
-    let q = collection(db, 'communities');
-    
-    if (filters.category) {
-      q = query(q, where('category', '==', filters.category));
-    }
-    
-    q = query(q, orderBy('createdAt', 'desc'));
-    
-    if (filters.limit) {
-      q = query(q, limit(filters.limit));
-    }
-    
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-  } catch (error) {
-    throw error;
-  }
+export const getCommunities = async () => {
+  const snapshot = await getDocs(collection(db, 'communities'));
+  return snapshot.docs.map(withId).sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
 };
 
 export const getCommunity = async (communityId) => {
-  try {
-    const docRef = doc(db, 'communities', communityId);
-    const docSnap = await getDoc(docRef);
-    return docSnap.exists() ? { id: docSnap.id, ...docSnap.data() } : null;
-  } catch (error) {
-    throw error;
-  }
+  const snap = await getDoc(doc(db, 'communities', communityId));
+  return snap.exists() ? withId(snap) : null;
 };
 
-// Post operations
-export const createPost = async (postData) => {
-  try {
-    const docRef = await addDoc(collection(db, 'posts'), postData);
-    return docRef.id;
-  } catch (error) {
-    throw error;
-  }
-};
-
-export const getPosts = async (communityId, filters = {}) => {
-  try {
-    let q = query(collection(db, 'posts'), where('communityId', '==', communityId));
-    
-    q = query(q, orderBy('createdAt', 'desc'));
-    
-    if (filters.limit) {
-      q = query(q, limit(filters.limit));
-    }
-    
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-  } catch (error) {
-    throw error;
-  }
-};
-
-export const getPost = async (postId) => {
-  try {
-    const docRef = doc(db, 'posts', postId);
-    const docSnap = await getDoc(docRef);
-    return docSnap.exists() ? { id: docSnap.id, ...docSnap.data() } : null;
-  } catch (error) {
-    throw error;
-  }
-};
-
-export const updatePost = async (postId, postData) => {
-  try {
-    const docRef = doc(db, 'posts', postId);
-    await updateDoc(docRef, postData);
-  } catch (error) {
-    throw error;
-  }
-};
-
-// Comment operations
-export const createComment = async (commentData) => {
-  try {
-    const docRef = await addDoc(collection(db, 'comments'), commentData);
-    return docRef.id;
-  } catch (error) {
-    throw error;
-  }
-};
-
-export const getComments = async (postId) => {
-  try {
-    const q = query(
-      collection(db, 'comments'),
-      where('postId', '==', postId),
-      orderBy('createdAt', 'asc')
-    );
-    
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-  } catch (error) {
-    throw error;
-  }
-};
-
-// File upload
-export const uploadFile = async (file, path) => {
-  try {
-    const storageRef = ref(storage, path);
-    const snapshot = await uploadBytes(storageRef, file);
-    const downloadURL = await getDownloadURL(snapshot.ref);
-    return downloadURL;
-  } catch (error) {
-    throw error;
-  }
-};
-
-// Real-time listeners
-export const subscribeToCollection = (collectionName, callback, constraints = []) => {
-  let q = collection(db, collectionName);
-  
-  if (constraints.length > 0) {
-    q = query(q, ...constraints);
-  }
-  
-  return onSnapshot(q, (snapshot) => {
-    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    callback(data);
+export const createCommunity = async (communityData) => {
+  const docRef = await addDoc(collection(db, 'communities'), {
+    ...communityData,
+    memberCount: 1,
+    postCount: 0,
+    createdAt: serverTimestamp(),
   });
+  return docRef.id;
+};
+
+/**
+ * Join / leave. Uses merge so starter communities get a Firestore doc the first time
+ * someone joins them.
+ */
+export const setMembership = async (uid, community, join) => {
+  await setDoc(
+    doc(db, 'communities', community.id),
+    {
+      name: community.name,
+      description: community.description,
+      category: community.category,
+      tags: community.tags || [],
+      memberCount: increment(join ? 1 : -1),
+    },
+    { merge: true }
+  );
+  await updateUser(uid, { joinedCommunities: join ? arrayUnion(community.id) : arrayRemove(community.id) });
+};
+
+/* ----------------------------- Posts ----------------------------- */
+
+export const createPost = async (postData) => {
+  const docRef = await addDoc(collection(db, 'posts'), {
+    ...postData,
+    voters: {},
+    reactions: {},
+    commentCount: 0,
+    createdAt: serverTimestamp(),
+  });
+  // Keep a post counter on the community (merge so starter communities work too)
+  await setDoc(doc(db, 'communities', postData.communityId), { postCount: increment(1) }, { merge: true }).catch(() => {});
+  return docRef.id;
+};
+
+/** Live posts for one community. Sorted client-side, so no composite index is needed. */
+export const subscribeToPosts = (communityId, onData, onError) =>
+  onSnapshot(
+    query(collection(db, 'posts'), where('communityId', '==', communityId)),
+    (snapshot) => onData(snapshot.docs.map(withId)),
+    onError
+  );
+
+/** One vote per user: clicking the same arrow again removes the vote. */
+export const castVote = (postId, uid, currentVote, direction) => {
+  const value = direction === 'up' ? 1 : -1;
+  return updateDoc(doc(db, 'posts', postId), {
+    [`voters.${uid}`]: currentVote === value ? deleteField() : value,
+  });
+};
+
+export const toggleReaction = (postId, uid, reaction, hasReacted) =>
+  updateDoc(doc(db, 'posts', postId), {
+    [`reactions.${reaction}`]: hasReacted ? arrayRemove(uid) : arrayUnion(uid),
+  });
+
+/* ---------------------------- Comments --------------------------- */
+
+export const subscribeToComments = (postId, onData, onError) =>
+  onSnapshot(
+    query(collection(db, 'comments'), where('postId', '==', postId)),
+    (snapshot) => onData(snapshot.docs.map(withId).sort((a, b) => toMillis(a.createdAt) - toMillis(b.createdAt))),
+    onError
+  );
+
+export const createComment = async ({ postId, text, author }) => {
+  await addDoc(collection(db, 'comments'), {
+    postId,
+    text,
+    userId: author.uid,
+    authorName: author.displayName,
+    createdAt: serverTimestamp(),
+  });
+  await updateDoc(doc(db, 'posts', postId), { commentCount: increment(1) });
+};
+
+/* ----------------------------- Files ----------------------------- */
+
+export const uploadFile = async (file, path) => {
+  const snapshot = await uploadBytes(ref(storage, path), file);
+  return getDownloadURL(snapshot.ref);
 };
